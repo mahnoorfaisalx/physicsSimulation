@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resonance Frequency Simulation</title>
+<style>
+:root {
+  --bg: #fef7ed;
+  --bg2: #fdf2e3;
+  --card: #ffffff;
+  --card-border: rgba(217,162,120,0.25);
+  --card-shadow: 0 2px 12px rgba(160,110,60,0.07);
+  --text: #3d2c22;
+  --text2: #7a6459;
+  --text3: #a89488;
+  --accent: #e8734a;
+  --accent2: #a78bfa;
+  --accent3: #0d9488;
+  --water1: #7dd3fc;
+  --water2: #0ea5e9;
+  --graph-bg: #fdfaf6;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+
+header{text-align:center;padding:2.5rem 1rem 1rem}
+header h1{font-size:2rem;font-weight:700;color:#c2410c;margin-bottom:0.2rem}
+header p{color:var(--text2);font-size:1.05rem}
+
+.concepts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;max-width:1100px;margin:1.5rem auto 2rem;padding:0 1rem}
+.concept-card{background:var(--card);border:1px solid var(--card-border);border-radius:14px;padding:1.3rem;box-shadow:var(--card-shadow)}
+.concept-card h3{font-size:0.82rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--accent);margin-bottom:0.5rem;font-weight:700}
+.concept-card p{color:var(--text2);font-size:0.9rem;line-height:1.6}
+.concept-card .formula{font-family:'Courier New',monospace;color:#7c3aed;font-size:1.05rem;margin:0.5rem 0;background:rgba(167,139,250,0.08);padding:0.4rem 0.8rem;border-radius:8px;display:inline-block}
+.concept-card em{color:var(--accent);font-style:normal;font-weight:600}
+.concept-card strong{color:var(--text)}
+
+.sim-wrapper{max-width:1200px;margin:0 auto;padding:0 1rem 2rem}
+.sim-grid{display:grid;grid-template-columns:400px 1fr;gap:1.5rem;align-items:start}
+
+.glass-panel{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:1.5rem;text-align:center;box-shadow:var(--card-shadow)}
+.glass-panel canvas{display:block;margin:0 auto;cursor:pointer;border-radius:8px}
+
+.freq-display{margin:0.75rem 0 0.15rem;display:flex;align-items:baseline;justify-content:center;gap:0.5rem}
+.freq-value{font-size:2.8rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent);transition:color 0.3s}
+.freq-value.settling{color:#d97706}
+.freq-value.stable{color:var(--accent3)}
+.freq-unit{font-size:1.1rem;color:var(--text3);font-weight:500}
+.freq-note{font-size:0.9rem;color:var(--text2);margin-bottom:0.2rem}
+
+.phase-bar{display:flex;height:22px;border-radius:11px;overflow:hidden;margin:0.5rem 1.5rem 0.8rem;background:#f5ebe0;position:relative;font-size:0.65rem;font-weight:600;letter-spacing:0.03em}
+.phase-seg{display:flex;align-items:center;justify-content:center;color:#fff;opacity:0.35;transition:opacity 0.2s}
+.phase-seg.active{opacity:1}
+.phase-seg.impact{background:#ef4444;flex:0.8}
+.phase-seg.overtones{background:#f59e0b;flex:2}
+.phase-seg.resonant{background:#10b981;flex:4}
+.phase-seg.decay{background:#94a3b8;flex:3}
+.phase-label{font-size:0.78rem;color:var(--text2);text-align:center;min-height:1.2em;margin-bottom:0.3rem}
+
+.controls{display:flex;flex-direction:column;gap:0.7rem;margin-top:0.4rem}
+.slider-row{display:flex;align-items:center;gap:0.75rem}
+.slider-row label{font-size:0.85rem;color:var(--text2);white-space:nowrap;min-width:82px;font-weight:500}
+.slider-row span{font-size:0.95rem;font-weight:700;color:var(--accent);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;flex:1;height:6px;border-radius:3px;background:#ede0d4;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 1px 6px rgba(232,115,74,0.35)}
+
+.btn-row{display:flex;gap:0.6rem;justify-content:center;margin-top:0.2rem}
+.btn{padding:0.6rem 1.4rem;border:none;border-radius:10px;font-size:0.95rem;font-weight:600;cursor:pointer;transition:all 0.15s}
+.btn-tap{background:linear-gradient(135deg,#ea580c,#f97316);color:#fff;box-shadow:0 2px 8px rgba(234,88,12,0.2)}
+.btn-tap:hover{transform:scale(1.04);box-shadow:0 4px 14px rgba(234,88,12,0.3)}
+.btn-tap:active{transform:scale(0.97)}
+.btn-mute{background:#f5ebe0;color:var(--text2);font-size:0.85rem;padding:0.5rem 1rem;border:1px solid var(--card-border)}
+.btn-mute:hover{background:#ede0d4}
+.btn-mute.muted{color:#ef4444;border-color:#fca5a5}
+
+.presets{display:flex;gap:0.4rem;justify-content:center;flex-wrap:wrap;margin-top:0.2rem}
+.preset{padding:0.3rem 0.7rem;border:1px solid var(--card-border);background:#fff;color:var(--text2);border-radius:8px;font-size:0.8rem;cursor:pointer;transition:all 0.15s;font-weight:500}
+.preset:hover,.preset.active{border-color:var(--accent);color:var(--accent);background:rgba(232,115,74,0.06)}
+
+.click-hint{font-size:0.76rem;color:var(--text3);margin-top:0.35rem}
+
+.right-panel{display:flex;flex-direction:column;gap:1.25rem}
+.viz-card{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:1.2rem;box-shadow:var(--card-shadow)}
+.viz-card h3{font-size:0.78rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text3);margin-bottom:0.7rem;font-weight:700}
+.viz-card canvas{display:block;width:100%;border-radius:8px}
+
+.data-section{max-width:1100px;margin:1.5rem auto 0;padding:0 1rem}
+.data-section h2{font-size:1.05rem;color:var(--text2);margin-bottom:0.8rem;text-align:center;font-weight:600}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--card-border);box-shadow:var(--card-shadow)}
+th{background:rgba(232,115,74,0.08);color:var(--accent);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;padding:0.7rem 0.5rem;text-align:center;font-weight:700}
+td{padding:0.55rem;text-align:center;font-size:0.88rem;color:var(--text2);border-top:1px solid rgba(217,162,120,0.12);font-variant-numeric:tabular-nums}
+td strong{color:var(--text)}
+tr.highlight td{background:rgba(232,115,74,0.06);color:var(--text)}
+
+footer{text-align:center;padding:2rem 1rem;color:var(--text3);font-size:0.8rem}
+
+@media(max-width:860px){
+  .sim-grid{grid-template-columns:1fr}
+  header h1{font-size:1.5rem}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Resonance Frequency of Water in a Glass</h1>
+  <p>Interactive Simulation &mdash; Physics Laboratory</p>
+</header>
+
+<section class="concepts">
+  <div class="concept-card">
+    <h3>What is Resonance?</h3>
+    <p>Every object has a <em>natural frequency</em> it prefers to vibrate at. When you tap a glass, the impact excites many frequencies at once &mdash; but only the resonant frequency <em>survives</em>. The rest die out almost instantly.</p>
+  </div>
+  <div class="concept-card">
+    <h3>The Physics</h3>
+    <p>Resonant frequency depends on stiffness and mass:</p>
+    <div class="formula">f = (1/2&pi;) &times; &radic;(k / m<sub>eff</sub>)</div>
+    <p>Adding water increases m<sub>eff</sub> &rarr; frequency drops. The glass stiffness k stays constant.</p>
+  </div>
+  <div class="concept-card">
+    <h3>What Happens on a Tap?</h3>
+    <p><strong>1.</strong> Impact creates a burst of many frequencies.<br>
+       <strong>2.</strong> Higher overtones decay rapidly.<br>
+       <strong>3.</strong> The <em>resonant frequency</em> rings on.<br>
+       <strong>4.</strong> It gradually fades in volume &mdash; not pitch.</p>
+  </div>
+</section>
+
+<section class="sim-wrapper">
+  <div class="sim-grid">
+    <div class="glass-panel">
+      <canvas id="glassCanvas" width="400" height="430"></canvas>
+      <div class="freq-display">
+        <span class="freq-value" id="freqValue">1421</span>
+        <span class="freq-unit">Hz</span>
+      </div>
+      <div class="freq-note" id="freqNote">&#9835; F6</div>
+      <div class="phase-label" id="phaseLabel">&nbsp;</div>
+      <div class="phase-bar">
+        <div class="phase-seg impact" id="phImpact">Impact</div>
+        <div class="phase-seg overtones" id="phOvertones">Overtones</div>
+        <div class="phase-seg resonant" id="phResonant">Resonant</div>
+        <div class="phase-seg decay" id="phDecay">Decay</div>
+      </div>
+      <div class="controls">
+        <div class="slider-row">
+          <label>Water Level</label>
+          <input type="range" id="waterSlider" min="0" max="100" value="0" step="1">
+          <span id="levelLabel">0%</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-tap" id="tapBtn">Tap Glass</button>
+          <button class="btn btn-mute" id="muteBtn">Mute</button>
+        </div>
+        <div class="presets" id="presets"></div>
+        <div class="click-hint">or click directly on the glass</div>
+      </div>
+    </div>
+
+    <div class="right-panel">
+      <div class="viz-card">
+        <h3>Resonant Frequency vs Water Level</h3>
+        <canvas id="graphCanvas" width="560" height="300"></canvas>
+      </div>
+      <div class="viz-card">
+        <h3>Spectrum Analyzer (Frequency Domain)</h3>
+        <canvas id="specCanvas" width="560" height="170"></canvas>
+      </div>
+      <div class="viz-card">
+        <h3>Live Waveform (Time Domain)</h3>
+        <canvas id="waveCanvas" width="560" height="130"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="data-section">
+  <h2>Experimental Data</h2>
+  <table>
+    <thead>
+      <tr><th>Water Level</th><th>Trial 1 (Hz)</th><th>Trial 2 (Hz)</th><th>Trial 3 (Hz)</th><th>Average (Hz)</th><th>Std Dev</th><th>% Drop</th></tr>
+    </thead>
+    <tbody id="dataBody"></tbody>
+  </table>
+</section>
+
+<footer>Physics Laboratory Report &bull; Resonance Frequency of Water in a Glass &bull; May 2026</footer>
+
+<script>
+const DATA = [
+  { level:0,   label:'Empty (0%)', freq:1421, trials:[1696,1174,1394], std:215, drop:'—' },
+  { level:20,  label:'20%',        freq:998,  trials:[931,1043,1020],  std:48,  drop:'29.8%' },
+  { level:40,  label:'40%',        freq:790,  trials:[782,780,808],    std:16,  drop:'44.4%' },
+  { level:60,  label:'60%',        freq:732,  trials:[732,757,707],    std:25,  drop:'48.5%' },
+  { level:80,  label:'80%',        freq:570,  trials:[580,574,555],    std:13,  drop:'59.9%' },
+  { level:100, label:'100%',       freq:428,  trials:[450,430,404],    std:23,  drop:'69.9%' }
+];
+
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+const state = {
+  targetLevel: 0, currentLevel: 0,
+  frequency: 1421, displayedFreq: 1421,
+  vibAmp: 0, vibPhase: 0,
+  time: 0, tapTime: -9999, phase: 'idle',
+  muted: false, ripples: [], lastFrame: 0
+};
+
+let audioCtx = null, analyser = null, timeData = null, freqData = null;
+
+function getFrequency(level) {
+  if (level <= 0) return DATA[0].freq;
+  if (level >= 100) return DATA[DATA.length-1].freq;
+  for (let i = 0; i < DATA.length - 1; i++) {
+    if (level >= DATA[i].level && level <= DATA[i+1].level) {
+      const t = (level - DATA[i].level) / (DATA[i+1].level - DATA[i].level);
+      const s = t * t * (3 - 2 * t);
+      return DATA[i].freq + (DATA[i+1].freq - DATA[i].freq) * s;
+    }
+  }
+  return DATA[0].freq;
+}
+
+function theoreticalFreq(level) {
+  return 1421 / Math.sqrt(1 + 10.02 * (level / 100));
+}
+
+function getNoteName(freq) {
+  const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+  return NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+}
+
+// ── Audio with realistic transient ──
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 4096;
+  analyser.smoothingTimeConstant = 0.8;
+  analyser.connect(audioCtx.destination);
+  timeData = new Uint8Array(analyser.fftSize);
+  freqData = new Uint8Array(analyser.frequencyBinCount);
+}
+
+function playTone(freq) {
+  if (state.muted) return;
+  initAudio();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+
+  // Impact noise burst (~80ms)
+  const nLen = 0.08;
+  const nBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * nLen, audioCtx.sampleRate);
+  const nd = nBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) {
+    nd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.015)) * 0.6;
+  }
+  const nSrc = audioCtx.createBufferSource();
+  nSrc.buffer = nBuf;
+  const nGain = audioCtx.createGain();
+  nGain.gain.setValueAtTime(0.25, now);
+  nGain.gain.exponentialRampToValueAtTime(0.001, now + nLen);
+  nSrc.connect(nGain); nGain.connect(analyser);
+  nSrc.start(now);
+
+  // Fundamental (long ring)
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.setValueAtTime(0.3, now);
+  masterGain.gain.exponentialRampToValueAtTime(0.001, now + 3.5);
+  masterGain.connect(analyser);
+
+  const harmonics = [
+    { mult:1,    amp:1.0,  decay:3.5 },
+    { mult:2.0,  amp:0.25, decay:0.8 },
+    { mult:3.0,  amp:0.15, decay:0.4 },
+    { mult:4.76, amp:0.08, decay:0.2 },
+    { mult:6.2,  amp:0.04, decay:0.12 }
+  ];
+
+  harmonics.forEach(h => {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * h.mult, now);
+    g.gain.setValueAtTime(h.amp, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + h.decay);
+    osc.connect(g); g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + h.decay + 0.1);
+  });
+}
+
+// ── Glass Canvas ──
+const gc = document.getElementById('glassCanvas');
+const gctx = gc.getContext('2d');
+const CX = 200;
+
+function glassXAt(y) {
+  const topY = 70, botY = 365, topH = 82, botH = 66;
+  const t = Math.max(0, Math.min(1, (y - topY) / (botY - topY)));
+  return topH + (botH - topH) * t;
+}
+
+function renderGlass() {
+  gctx.clearRect(0, 0, gc.width, gc.height);
+  const vibSpeed = 0.02 + state.frequency * 0.00004;
+  const vibOff = Math.sin(state.vibPhase) * state.vibAmp;
+  state.vibPhase += vibSpeed;
+  const topY=70, botY=365, topH=82, botH=66;
+
+  // ── Water ──
+  if (state.currentLevel > 0.3) {
+    const iTopY=74, iBotY=362, iTopH=78, iBotH=62;
+    const waterTop = iBotY - (iBotY - iTopY) * (state.currentLevel / 100);
+    const waveAmp = 1.5 + state.vibAmp * 0.7;
+
+    gctx.save();
+    gctx.translate(vibOff, 0);
+    gctx.beginPath();
+    gctx.moveTo(CX - iTopH, iTopY);
+    gctx.lineTo(CX - iBotH, iBotY);
+    gctx.quadraticCurveTo(CX, iBotY + 14, CX + iBotH, iBotY);
+    gctx.lineTo(CX + iTopH, iTopY);
+    gctx.closePath();
+    gctx.clip();
+
+    const surfW = glassXAt(waterTop) - 4;
+    gctx.beginPath();
+    for (let px = -surfW; px <= surfW; px += 2) {
+      const w = Math.sin(px*0.06 + state.time*0.003)*waveAmp + Math.sin(px*0.09 - state.time*0.005)*waveAmp*0.4;
+      if (px === -surfW) gctx.moveTo(CX+px, waterTop+w);
+      else gctx.lineTo(CX+px, waterTop+w);
+    }
+    gctx.lineTo(CX + surfW + 20, iBotY + 20);
+    gctx.lineTo(CX - surfW - 20, iBotY + 20);
+    gctx.closePath();
+    const wg = gctx.createLinearGradient(0, waterTop, 0, iBotY);
+    wg.addColorStop(0, 'rgba(125,211,252,0.55)');
+    wg.addColorStop(0.5, 'rgba(56,189,248,0.65)');
+    wg.addColorStop(1, 'rgba(14,165,233,0.75)');
+    gctx.fillStyle = wg;
+    gctx.fill();
+
+    // Surface line
+    gctx.beginPath();
+    for (let px = -surfW; px <= surfW; px += 2) {
+      const w = Math.sin(px*0.06 + state.time*0.003)*waveAmp + Math.sin(px*0.09 - state.time*0.005)*waveAmp*0.4;
+      if (px === -surfW) gctx.moveTo(CX+px, waterTop+w);
+      else gctx.lineTo(CX+px, waterTop+w);
+    }
+    gctx.strokeStyle = 'rgba(56,189,248,0.5)';
+    gctx.lineWidth = 1.5;
+    gctx.stroke();
+
+    // Water label
+    const midY = (waterTop + iBotY) / 2;
+    gctx.fillStyle = 'rgba(255,255,255,0.7)';
+    gctx.font = '600 13px system-ui, sans-serif';
+    gctx.textAlign = 'center';
+    gctx.fillText(Math.round(state.currentLevel) + '%', CX, midY);
+    gctx.restore();
+  }
+
+  // ── Glass body ──
+  gctx.save();
+  gctx.translate(vibOff, 0);
+  gctx.beginPath();
+  gctx.moveTo(CX - topH, topY);
+  gctx.lineTo(CX - botH, botY);
+  gctx.quadraticCurveTo(CX, botY + 18, CX + botH, botY);
+  gctx.lineTo(CX + topH, topY);
+  gctx.closePath();
+  const gf = gctx.createLinearGradient(CX - topH, 0, CX + topH, 0);
+  gf.addColorStop(0, 'rgba(120,100,80,0.1)');
+  gf.addColorStop(0.3, 'rgba(180,160,140,0.04)');
+  gf.addColorStop(0.7, 'rgba(180,160,140,0.03)');
+  gf.addColorStop(1, 'rgba(120,100,80,0.08)');
+  gctx.fillStyle = gf;
+  gctx.fill();
+  gctx.strokeStyle = `rgba(140,120,100,${0.35 + state.vibAmp * 0.04})`;
+  gctx.lineWidth = 2.5;
+  gctx.stroke();
+
+  // Rim
+  gctx.beginPath();
+  gctx.ellipse(CX, topY, topH, 5, 0, 0, Math.PI * 2);
+  gctx.strokeStyle = 'rgba(160,140,120,0.25)';
+  gctx.lineWidth = 1.5;
+  gctx.stroke();
+
+  // Highlight
+  gctx.beginPath();
+  gctx.moveTo(CX - topH + 8, topY + 10);
+  gctx.lineTo(CX - botH + 8, botY - 15);
+  gctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  gctx.lineWidth = 5;
+  gctx.stroke();
+
+  // Vibration glow
+  if (state.vibAmp > 0.5) {
+    gctx.beginPath();
+    gctx.moveTo(CX - topH, topY);
+    gctx.lineTo(CX - botH, botY);
+    gctx.quadraticCurveTo(CX, botY + 18, CX + botH, botY);
+    gctx.lineTo(CX + topH, topY);
+    gctx.closePath();
+    gctx.strokeStyle = `rgba(232,115,74,${state.vibAmp * 0.025})`;
+    gctx.lineWidth = 5;
+    gctx.stroke();
+  }
+  gctx.restore();
+
+  // ── Ripples ──
+  for (let i = state.ripples.length - 1; i >= 0; i--) {
+    const r = state.ripples[i];
+    r.radius += 1.8; r.alpha -= 0.008;
+    if (r.alpha <= 0) { state.ripples.splice(i, 1); continue; }
+    gctx.beginPath();
+    gctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    gctx.strokeStyle = `rgba(14,165,233,${r.alpha})`;
+    gctx.lineWidth = 1.5;
+    gctx.stroke();
+  }
+}
+
+// ── Graph ──
+const graphC = document.getElementById('graphCanvas');
+const graphCtx = graphC.getContext('2d');
+
+function renderGraph() {
+  const W = graphC.width, H = graphC.height;
+  const p = { t:22, r:22, b:42, l:52 };
+  const gw = W-p.l-p.r, gh = H-p.t-p.b;
+  graphCtx.clearRect(0, 0, W, H);
+
+  graphCtx.fillStyle = var_graphBg;
+  graphCtx.fillRect(p.l, p.t, gw, gh);
+
+  // Grid
+  graphCtx.strokeStyle = 'rgba(180,160,140,0.12)';
+  graphCtx.lineWidth = 1;
+  for (let f = 0; f <= 1600; f += 200) {
+    const y = p.t + gh - (f/1600)*gh;
+    graphCtx.beginPath(); graphCtx.moveTo(p.l, y); graphCtx.lineTo(p.l+gw, y); graphCtx.stroke();
+  }
+  for (let l = 0; l <= 100; l += 20) {
+    const x = p.l + (l/100)*gw;
+    graphCtx.beginPath(); graphCtx.moveTo(x, p.t); graphCtx.lineTo(x, p.t+gh); graphCtx.stroke();
+  }
+
+  // Axes
+  graphCtx.strokeStyle = 'rgba(140,120,100,0.3)';
+  graphCtx.lineWidth = 1.5;
+  graphCtx.beginPath(); graphCtx.moveTo(p.l, p.t); graphCtx.lineTo(p.l, p.t+gh); graphCtx.lineTo(p.l+gw, p.t+gh); graphCtx.stroke();
+
+  graphCtx.fillStyle = '#a89488';
+  graphCtx.font = '11px system-ui, sans-serif';
+  graphCtx.textAlign = 'center';
+  for (let l = 0; l <= 100; l += 20) graphCtx.fillText(l+'%', p.l+(l/100)*gw, p.t+gh+16);
+  graphCtx.textAlign = 'right';
+  for (let f = 0; f <= 1600; f += 400) graphCtx.fillText(f, p.l-7, p.t+gh-(f/1600)*gh+4);
+
+  graphCtx.fillStyle = '#7a6459';
+  graphCtx.font = '11px system-ui, sans-serif';
+  graphCtx.textAlign = 'center';
+  graphCtx.fillText('Water Level (%)', p.l+gw/2, H-4);
+  graphCtx.save(); graphCtx.translate(13, p.t+gh/2); graphCtx.rotate(-Math.PI/2);
+  graphCtx.fillText('Frequency (Hz)', 0, 0); graphCtx.restore();
+
+  const toX = l => p.l + (l/100)*gw;
+  const toY = f => p.t + gh - (f/1600)*gh;
+
+  // Theoretical (dashed lavender)
+  graphCtx.beginPath(); graphCtx.setLineDash([6,4]);
+  graphCtx.strokeStyle = 'rgba(167,139,250,0.4)'; graphCtx.lineWidth = 1.5;
+  for (let l=0;l<=100;l++) { const f=theoreticalFreq(l); l===0?graphCtx.moveTo(toX(l),toY(f)):graphCtx.lineTo(toX(l),toY(f)); }
+  graphCtx.stroke(); graphCtx.setLineDash([]);
+
+  // Experimental curve (peach)
+  graphCtx.beginPath();
+  graphCtx.strokeStyle = 'rgba(232,115,74,0.75)'; graphCtx.lineWidth = 2.5;
+  for (let l=0;l<=100;l+=0.5) { const f=getFrequency(l); l===0?graphCtx.moveTo(toX(l),toY(f)):graphCtx.lineTo(toX(l),toY(f)); }
+  graphCtx.stroke();
+
+  // Error bars + points
+  DATA.forEach(d => {
+    const x=toX(d.level), y=toY(d.freq);
+    graphCtx.strokeStyle='rgba(232,115,74,0.3)'; graphCtx.lineWidth=1.5;
+    const ey1=toY(d.freq+d.std), ey2=toY(d.freq-d.std);
+    graphCtx.beginPath(); graphCtx.moveTo(x,ey1); graphCtx.lineTo(x,ey2); graphCtx.stroke();
+    graphCtx.beginPath(); graphCtx.moveTo(x-4,ey1); graphCtx.lineTo(x+4,ey1); graphCtx.stroke();
+    graphCtx.beginPath(); graphCtx.moveTo(x-4,ey2); graphCtx.lineTo(x+4,ey2); graphCtx.stroke();
+    graphCtx.beginPath(); graphCtx.arc(x,y,5,0,Math.PI*2);
+    graphCtx.fillStyle='#e8734a'; graphCtx.fill();
+    graphCtx.strokeStyle='#fff'; graphCtx.lineWidth=1.5; graphCtx.stroke();
+  });
+
+  // Current marker
+  const cx=toX(state.currentLevel), cy=toY(state.frequency);
+  graphCtx.beginPath(); graphCtx.arc(cx,cy,8+Math.sin(state.time*0.005)*2,0,Math.PI*2);
+  graphCtx.fillStyle='rgba(13,148,136,0.12)'; graphCtx.fill();
+  graphCtx.beginPath(); graphCtx.arc(cx,cy,5,0,Math.PI*2);
+  graphCtx.fillStyle='#0d9488'; graphCtx.fill();
+  graphCtx.strokeStyle='#fff'; graphCtx.lineWidth=2; graphCtx.stroke();
+
+  graphCtx.setLineDash([3,3]); graphCtx.strokeStyle='rgba(13,148,136,0.2)'; graphCtx.lineWidth=1;
+  graphCtx.beginPath(); graphCtx.moveTo(cx,p.t); graphCtx.lineTo(cx,p.t+gh); graphCtx.stroke();
+  graphCtx.beginPath(); graphCtx.moveTo(p.l,cy); graphCtx.lineTo(p.l+gw,cy); graphCtx.stroke();
+  graphCtx.setLineDash([]);
+
+  // Legend
+  const lx=p.l+gw-155, ly=p.t+10;
+  graphCtx.font='10px system-ui'; graphCtx.textAlign='left';
+  graphCtx.fillStyle='#e8734a'; graphCtx.beginPath(); graphCtx.arc(lx,ly,4,0,Math.PI*2); graphCtx.fill();
+  graphCtx.fillStyle='#7a6459'; graphCtx.fillText('Experimental',lx+10,ly+4);
+  graphCtx.setLineDash([4,3]); graphCtx.strokeStyle='rgba(167,139,250,0.6)'; graphCtx.lineWidth=1.5;
+  graphCtx.beginPath(); graphCtx.moveTo(lx-8,ly+16); graphCtx.lineTo(lx+8,ly+16); graphCtx.stroke();
+  graphCtx.setLineDash([]); graphCtx.fillText('Theoretical',lx+10,ly+20);
+  graphCtx.fillStyle='#0d9488'; graphCtx.beginPath(); graphCtx.arc(lx,ly+32,4,0,Math.PI*2); graphCtx.fill();
+  graphCtx.fillStyle='#7a6459'; graphCtx.fillText('Current',lx+10,ly+36);
+}
+const var_graphBg = '#fdfaf6';
+
+// ── Spectrum Analyzer ──
+const specC = document.getElementById('specCanvas');
+const specCtx = specC.getContext('2d');
+
+function renderSpectrum() {
+  const W = specC.width, H = specC.height;
+  const pad = 35, padB = 28, padL = 35;
+  const gw = W - padL - 15, gh = H - pad - padB;
+  specCtx.clearRect(0, 0, W, H);
+
+  specCtx.fillStyle = '#fdfaf6';
+  specCtx.fillRect(padL, pad - 15, gw, gh + 15);
+
+  // Grid
+  specCtx.strokeStyle = 'rgba(180,160,140,0.12)';
+  specCtx.lineWidth = 1;
+  const maxFreqShow = 4000;
+  for (let f = 0; f <= maxFreqShow; f += 500) {
+    const x = padL + (f / maxFreqShow) * gw;
+    specCtx.beginPath(); specCtx.moveTo(x, pad - 15); specCtx.lineTo(x, pad + gh); specCtx.stroke();
+  }
+
+  // Axes
+  specCtx.strokeStyle = 'rgba(140,120,100,0.3)';
+  specCtx.lineWidth = 1.5;
+  specCtx.beginPath(); specCtx.moveTo(padL, pad-15); specCtx.lineTo(padL, pad+gh); specCtx.lineTo(padL+gw, pad+gh); specCtx.stroke();
+
+  // Freq labels
+  specCtx.fillStyle = '#a89488'; specCtx.font = '10px system-ui'; specCtx.textAlign = 'center';
+  for (let f = 0; f <= maxFreqShow; f += 500) {
+    specCtx.fillText(f, padL + (f/maxFreqShow)*gw, pad + gh + 14);
+  }
+  specCtx.fillText('Frequency (Hz)', padL + gw/2, H - 2);
+  specCtx.textAlign = 'right';
+  specCtx.fillText('dB', padL - 5, pad - 5);
+
+  if (!analyser || !freqData) {
+    specCtx.fillStyle = '#a89488'; specCtx.font = '13px system-ui'; specCtx.textAlign = 'center';
+    specCtx.fillText('Tap the glass to see the frequency spectrum', padL + gw/2, pad + gh/2);
+    return;
+  }
+
+  analyser.getByteFrequencyData(freqData);
+  const binHz = audioCtx.sampleRate / analyser.fftSize;
+  const maxBin = Math.min(Math.ceil(maxFreqShow / binHz), freqData.length);
+
+  // Spectrum fill
+  specCtx.beginPath();
+  specCtx.moveTo(padL, pad + gh);
+  for (let i = 0; i < maxBin; i++) {
+    const x = padL + (i * binHz / maxFreqShow) * gw;
+    const amp = freqData[i] / 255;
+    const y = pad + gh - amp * gh * 0.92;
+    specCtx.lineTo(x, y);
+  }
+  specCtx.lineTo(padL + gw, pad + gh);
+  specCtx.closePath();
+  const sg = specCtx.createLinearGradient(0, pad, 0, pad + gh);
+  sg.addColorStop(0, 'rgba(167,139,250,0.6)');
+  sg.addColorStop(0.5, 'rgba(167,139,250,0.25)');
+  sg.addColorStop(1, 'rgba(167,139,250,0.03)');
+  specCtx.fillStyle = sg;
+  specCtx.fill();
+
+  // Spectrum line
+  specCtx.beginPath();
+  for (let i = 0; i < maxBin; i++) {
+    const x = padL + (i * binHz / maxFreqShow) * gw;
+    const amp = freqData[i] / 255;
+    const y = pad + gh - amp * gh * 0.92;
+    i === 0 ? specCtx.moveTo(x, y) : specCtx.lineTo(x, y);
+  }
+  specCtx.strokeStyle = '#a78bfa';
+  specCtx.lineWidth = 1.5;
+  specCtx.stroke();
+
+  // Label peaks
+  const fundBin = Math.round(state.frequency / binHz);
+  if (fundBin < maxBin && freqData[fundBin] > 30) {
+    const fx = padL + (state.frequency / maxFreqShow) * gw;
+    const fy = pad + gh - (freqData[fundBin]/255) * gh * 0.92;
+    specCtx.beginPath(); specCtx.arc(fx, fy, 4, 0, Math.PI*2);
+    specCtx.fillStyle = '#e8734a'; specCtx.fill();
+    specCtx.fillStyle = '#c2410c'; specCtx.font = 'bold 11px system-ui'; specCtx.textAlign = 'left';
+    specCtx.fillText(Math.round(state.frequency) + ' Hz', fx + 8, fy - 4);
+    specCtx.fillStyle = '#a89488'; specCtx.font = '10px system-ui';
+    specCtx.fillText('fundamental', fx + 8, fy + 9);
+  }
+
+  const msSinceTap = state.time - state.tapTime;
+  if (msSinceTap < 1500) {
+    const h2Bin = Math.round(state.frequency * 2 / binHz);
+    if (h2Bin < maxBin && freqData[h2Bin] > 20) {
+      const hx = padL + (state.frequency*2/maxFreqShow)*gw;
+      const hy = pad + gh - (freqData[h2Bin]/255)*gh*0.92;
+      specCtx.fillStyle = '#a89488'; specCtx.font = '9px system-ui'; specCtx.textAlign = 'center';
+      specCtx.fillText('2nd', hx, hy - 6);
+    }
+    const h3Bin = Math.round(state.frequency * 3 / binHz);
+    if (h3Bin < maxBin && freqData[h3Bin] > 15) {
+      const hx = padL + (state.frequency*3/maxFreqShow)*gw;
+      const hy = pad + gh - (freqData[h3Bin]/255)*gh*0.92;
+      specCtx.fillStyle = '#a89488'; specCtx.font = '9px system-ui'; specCtx.textAlign = 'center';
+      specCtx.fillText('3rd', hx, hy - 6);
+    }
+  }
+}
+
+// ── Waveform ──
+const waveC = document.getElementById('waveCanvas');
+const waveCtx = waveC.getContext('2d');
+
+function renderWaveform() {
+  const W = waveC.width, H = waveC.height;
+  waveCtx.clearRect(0, 0, W, H);
+  waveCtx.fillStyle = '#fdfaf6';
+  waveCtx.fillRect(0, 0, W, H);
+
+  // Center line
+  waveCtx.beginPath(); waveCtx.moveTo(0, H/2); waveCtx.lineTo(W, H/2);
+  waveCtx.strokeStyle = 'rgba(180,160,140,0.15)'; waveCtx.lineWidth = 1; waveCtx.stroke();
+
+  if (analyser && timeData) {
+    analyser.getByteTimeDomainData(timeData);
+    waveCtx.beginPath();
+    const slice = W / timeData.length;
+    for (let i = 0; i < timeData.length; i++) {
+      const v = timeData[i] / 128.0;
+      const y = (v * H) / 2;
+      i === 0 ? waveCtx.moveTo(0, y) : waveCtx.lineTo(i * slice, y);
+    }
+    waveCtx.strokeStyle = '#0d9488';
+    waveCtx.lineWidth = 1.5;
+    waveCtx.stroke();
+    waveCtx.strokeStyle = 'rgba(13,148,136,0.1)';
+    waveCtx.lineWidth = 5;
+    waveCtx.stroke();
+  } else {
+    waveCtx.beginPath();
+    for (let x = 0; x < W; x++) {
+      const n = Math.sin(x*0.015+state.time*0.0008)*1.5;
+      x===0?waveCtx.moveTo(x, H/2+n):waveCtx.lineTo(x, H/2+n);
+    }
+    waveCtx.strokeStyle = 'rgba(13,148,136,0.15)';
+    waveCtx.lineWidth = 1;
+    waveCtx.stroke();
+  }
+
+  if (state.vibAmp > 0.3) {
+    waveCtx.fillStyle = '#0d9488';
+    waveCtx.font = 'bold 11px system-ui'; waveCtx.textAlign = 'right';
+    waveCtx.fillText(Math.round(state.frequency) + ' Hz', W - 10, 16);
+  }
+}
+
+// ── Phase tracking ──
+function updatePhase() {
+  const ms = state.time - state.tapTime;
+  const freqEl = document.getElementById('freqValue');
+  const phLabel = document.getElementById('phaseLabel');
+  const segs = ['phImpact','phOvertones','phResonant','phDecay'];
+  segs.forEach(id => document.getElementById(id).classList.remove('active'));
+
+  if (state.vibAmp < 0.05) {
+    state.phase = 'idle';
+    phLabel.textContent = 'Tap the glass to begin';
+    freqEl.className = 'freq-value';
+    state.displayedFreq += (state.frequency - state.displayedFreq) * 0.15;
+    return;
+  }
+
+  if (ms < 80) {
+    state.phase = 'impact';
+    document.getElementById('phImpact').classList.add('active');
+    phLabel.textContent = 'Impact — many frequencies excited at once';
+    freqEl.className = 'freq-value settling';
+    const jitter = (Math.random()-0.5) * state.frequency * 0.6;
+    state.displayedFreq = state.frequency * 1.8 + jitter;
+  } else if (ms < 500) {
+    state.phase = 'overtones';
+    document.getElementById('phOvertones').classList.add('active');
+    phLabel.textContent = 'Overtones decaying — higher harmonics fading';
+    freqEl.className = 'freq-value settling';
+    const t = (ms - 80) / 420;
+    const bias = state.frequency * 0.4 * Math.exp(-t * 4);
+    const jitter = (Math.random()-0.5) * state.frequency * 0.1 * (1 - t);
+    state.displayedFreq = state.frequency + bias + jitter;
+  } else if (ms < 2800) {
+    state.phase = 'resonant';
+    document.getElementById('phResonant').classList.add('active');
+    phLabel.textContent = 'Resonant frequency — the one frequency that survives';
+    freqEl.className = 'freq-value stable';
+    state.displayedFreq += (state.frequency - state.displayedFreq) * 0.2;
+  } else {
+    state.phase = 'decay';
+    document.getElementById('phDecay').classList.add('active');
+    phLabel.textContent = 'Decaying — same frequency, decreasing amplitude';
+    freqEl.className = 'freq-value';
+    state.displayedFreq += (state.frequency - state.displayedFreq) * 0.2;
+  }
+}
+
+// ── Data Table ──
+function buildTable() {
+  const tbody = document.getElementById('dataBody');
+  DATA.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.dataset.level = d.level;
+    tr.innerHTML = `<td>${d.label}</td><td>${d.trials[0]}</td><td>${d.trials[1]}</td><td>${d.trials[2]}</td><td><strong>${d.freq}</strong></td><td>±${d.std}</td><td>${d.drop}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function highlightTableRow() {
+  const rows = document.querySelectorAll('#dataBody tr');
+  let closest=0, minD=Infinity;
+  DATA.forEach((d,i)=>{const dist=Math.abs(d.level-state.currentLevel);if(dist<minD){minD=dist;closest=i;}});
+  rows.forEach((r,i)=>r.classList.toggle('highlight',i===closest));
+}
+
+function buildPresets() {
+  const c = document.getElementById('presets');
+  DATA.forEach(d => {
+    const btn = document.createElement('button');
+    btn.className='preset'; btn.textContent=d.label;
+    btn.addEventListener('click',()=>{
+      state.targetLevel=d.level;
+      document.getElementById('waterSlider').value=d.level;
+      document.getElementById('levelLabel').textContent=d.level+'%';
+    });
+    c.appendChild(btn);
+  });
+}
+
+function tapGlass(x, y) {
+  state.vibAmp = 8;
+  state.vibPhase = 0;
+  state.tapTime = state.time;
+  playTone(state.frequency);
+  for (let i = 0; i < 3; i++) {
+    state.ripples.push({ x:x||CX, y:y||220, radius:10+i*8, alpha:0.4-i*0.1 });
+  }
+}
+
+// ── Events ──
+const slider = document.getElementById('waterSlider');
+const levelLabel = document.getElementById('levelLabel');
+const freqEl = document.getElementById('freqValue');
+const noteEl = document.getElementById('freqNote');
+
+slider.addEventListener('input', () => {
+  state.targetLevel = +slider.value;
+  levelLabel.textContent = slider.value + '%';
+});
+
+document.getElementById('tapBtn').addEventListener('click', () => tapGlass());
+
+document.getElementById('muteBtn').addEventListener('click', function() {
+  state.muted = !state.muted;
+  this.textContent = state.muted ? 'Unmute' : 'Mute';
+  this.classList.toggle('muted', state.muted);
+});
+
+gc.addEventListener('click', e => {
+  const rect = gc.getBoundingClientRect();
+  const sx = gc.width/rect.width, sy = gc.height/rect.height;
+  const mx = (e.clientX-rect.left)*sx, my = (e.clientY-rect.top)*sy;
+  if (my>70 && my<380 && Math.abs(mx-CX)<glassXAt(my)+5) tapGlass(mx,my);
+});
+
+function updatePresets() {
+  document.querySelectorAll('.preset').forEach((btn,i) => {
+    btn.classList.toggle('active', Math.abs(DATA[i].level-state.currentLevel)<2);
+  });
+}
+
+// ── Main Loop ──
+function animate(ts) {
+  state.lastFrame = ts;
+  state.time = ts;
+
+  state.currentLevel += (state.targetLevel - state.currentLevel) * 0.08;
+  state.frequency = getFrequency(state.currentLevel);
+  state.vibAmp *= 0.993;
+  if (state.vibAmp < 0.05) state.vibAmp = 0;
+
+  updatePhase();
+  freqEl.textContent = Math.round(state.displayedFreq);
+  noteEl.innerHTML = '♫ ' + getNoteName(state.frequency);
+
+  renderGlass();
+  renderGraph();
+  renderSpectrum();
+  renderWaveform();
+  highlightTableRow();
+  updatePresets();
+
+  requestAnimationFrame(animate);
+}
+
+buildTable();
+buildPresets();
+highlightTableRow();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
