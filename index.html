@@ -99,6 +99,27 @@ footer{text-align:center;padding:2rem 1rem;color:var(--text3);font-size:0.8rem}
   .sim-grid{grid-template-columns:1fr}
   header h1{font-size:1.5rem}
 }
+
+.music-section{max-width:1100px;margin:2.5rem auto 0;padding:0 1rem}
+.music-header{text-align:center;margin-bottom:1.2rem}
+.music-header h2{font-size:1.4rem;color:#c2410c;font-weight:700;margin-bottom:0.2rem}
+.music-header p{color:var(--text2);font-size:0.95rem}
+.music-card{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:1.5rem;box-shadow:var(--card-shadow)}
+.music-controls{display:flex;align-items:center;gap:0.8rem;flex-wrap:wrap;justify-content:center;margin-bottom:1rem}
+.music-controls select{padding:0.5rem 0.8rem;border:1px solid var(--card-border);border-radius:8px;background:#fff;color:var(--text);font-size:0.9rem;font-weight:500;cursor:pointer;outline:none}
+.btn-play{background:linear-gradient(135deg,#10b981,#059669);color:#fff;box-shadow:0 2px 8px rgba(16,185,129,0.2)}
+.btn-play:hover{transform:scale(1.04);box-shadow:0 4px 14px rgba(16,185,129,0.3)}
+.btn-play.playing{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.btn-stop{background:#f5ebe0;color:var(--text2);border:1px solid var(--card-border)}
+.btn-stop:hover{background:#ede0d4}
+.tempo-row{display:flex;align-items:center;gap:0.5rem}
+.tempo-row label{font-size:0.82rem;color:var(--text2);font-weight:500}
+.tempo-row input[type=range]{width:100px}
+.tempo-row span{font-size:0.82rem;color:var(--accent);font-weight:600;min-width:62px}
+.harp-wrap{text-align:center;overflow-x:auto}
+.harp-wrap canvas{border-radius:8px;cursor:pointer}
+.music-info{text-align:center;margin-top:0.75rem;font-size:0.88rem;color:var(--text2);min-height:1.4em}
+.music-hint{text-align:center;font-size:0.76rem;color:var(--text3);margin-top:0.25rem}
 </style>
 </head>
 <body>
@@ -184,6 +205,34 @@ footer{text-align:center;padding:2rem 1rem;color:var(--text3);font-size:0.8rem}
     </thead>
     <tbody id="dataBody"></tbody>
   </table>
+</section>
+
+<section class="music-section">
+  <div class="music-header">
+    <h2>Glass Harp: Music Mode!</h2>
+    <p>Resonant frequencies aren't just science. They're music. Each glass is tuned to a note by its water level.</p>
+  </div>
+  <div class="music-card">
+    <div class="music-controls">
+      <select id="songSelect">
+        <option value="twinkle">Twinkle Twinkle Little Star</option>
+        <option value="happy">Happy Birthday</option>
+        <option value="ode">Ode to Joy</option>
+      </select>
+      <button class="btn btn-play" id="playBtn">&#9654; Play</button>
+      <button class="btn btn-stop" id="stopBtn">&#9632; Stop</button>
+      <div class="tempo-row">
+        <label>Tempo</label>
+        <input type="range" id="tempoSlider" min="60" max="200" value="120" step="5">
+        <span id="tempoLabel">120 BPM</span>
+      </div>
+    </div>
+    <div class="harp-wrap">
+      <canvas id="harpCanvas" width="760" height="260"></canvas>
+    </div>
+    <div class="music-info" id="musicInfo">Select a song and press Play</div>
+    <div class="music-hint">click any glass to play its note</div>
+  </div>
 </section>
 
 <footer>Physics Laboratory Report &bull; Resonance Frequency of Water in a Glass &bull; May 2026</footer>
@@ -817,14 +866,244 @@ function animate(ts) {
   renderGraph();
   renderSpectrum();
   renderWaveform();
+  renderHarp();
   highlightTableRow();
   updatePresets();
 
   requestAnimationFrame(animate);
 }
 
+// ── Music Mode ──
+const NOTE_FREQS = {
+  'Bb4':466,'B4':494,'C5':523,'D5':587,'E5':659,'F5':698,
+  'G5':784,'A5':880,'Bb5':932,'B5':988,'C6':1047
+};
+
+const SONGS = {
+  twinkle: {
+    name:'Twinkle Twinkle Little Star',
+    sequence:[
+      ['C5',1],['C5',1],['G5',1],['G5',1],['A5',1],['A5',1],['G5',2],
+      ['F5',1],['F5',1],['E5',1],['E5',1],['D5',1],['D5',1],['C5',2]
+    ],
+    glasses:['C5','D5','E5','F5','G5','A5']
+  },
+  happy: {
+    name:'Happy Birthday',
+    sequence:[
+      ['C5',.75],['C5',.25],['D5',1],['C5',1],['F5',1],['E5',2],
+      ['C5',.75],['C5',.25],['D5',1],['C5',1],['G5',1],['F5',2],
+      ['C5',.75],['C5',.25],['C6',1],['A5',1],['F5',1],['E5',1],['D5',2],
+      ['Bb5',.75],['Bb5',.25],['A5',1],['F5',1],['G5',1],['F5',2]
+    ],
+    glasses:['C5','D5','E5','F5','G5','A5','Bb5','C6']
+  },
+  ode: {
+    name:'Ode to Joy',
+    sequence:[
+      ['E5',1],['E5',1],['F5',1],['G5',1],['G5',1],['F5',1],['E5',1],['D5',1],
+      ['C5',1],['C5',1],['D5',1],['E5',1],['E5',1.5],['D5',.5],['D5',2]
+    ],
+    glasses:['C5','D5','E5','F5','G5']
+  }
+};
+
+function waterLevelForFreq(target) {
+  let lo=0, hi=100;
+  for(let i=0;i<50;i++){const m=(lo+hi)/2;getFrequency(m)>target?lo=m:hi=m;}
+  return(lo+hi)/2;
+}
+
+const harpC = document.getElementById('harpCanvas');
+const harpCtx = harpC.getContext('2d');
+
+const harp = {
+  song:'twinkle', playing:false, glasses:[],
+  activeGlass:-1, activeAlpha:0,
+  floats:[], timeouts:[], bpm:120
+};
+
+function setupHarpGlasses() {
+  const song = SONGS[harp.song];
+  const count = song.glasses.length;
+  const spacing = Math.min(90, (harpC.width-60)/count);
+  const startX = (harpC.width-(count-1)*spacing)/2;
+  harp.glasses = song.glasses.map((note,i)=>({
+    note, freq:NOTE_FREQS[note],
+    wl: waterLevelForFreq(NOTE_FREQS[note]),
+    cx: startX+i*spacing, vibAmp:0, vibPhase:0
+  }));
+}
+
+function playHarpNote(idx) {
+  if(idx<0||idx>=harp.glasses.length)return;
+  const g=harp.glasses[idx];
+  g.vibAmp=6; g.vibPhase=0;
+  harp.activeGlass=idx; harp.activeAlpha=1;
+
+  const syms=['♪','♫','♬','♩'];
+  harp.floats.push({x:g.cx+(Math.random()-.5)*16,y:28,
+    sym:syms[Math.floor(Math.random()*syms.length)],alpha:1,vy:-0.8});
+
+  if(state.muted)return;
+  initAudio();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  const now=audioCtx.currentTime;
+  const mg=audioCtx.createGain();
+  mg.gain.setValueAtTime(0.25,now);
+  mg.gain.exponentialRampToValueAtTime(0.001,now+2.2);
+  mg.connect(audioCtx.destination);
+  [[1,1,2.2],[2,.15,.7],[3,.06,.3],[4.76,.03,.15]].forEach(([mult,amp,dec])=>{
+    const o=audioCtx.createOscillator(),og=audioCtx.createGain();
+    o.type='sine';o.frequency.value=g.freq*mult;
+    og.gain.setValueAtTime(amp,now);og.gain.exponentialRampToValueAtTime(0.001,now+dec);
+    o.connect(og);og.connect(mg);o.start(now);o.stop(now+dec+0.1);
+  });
+
+  document.getElementById('musicInfo').textContent=
+    '♪ '+g.note+' — '+g.freq+' Hz ('+Math.round(g.wl)+'% water)';
+}
+
+function startSong() {
+  stopSong();
+  harp.playing=true;
+  document.getElementById('playBtn').innerHTML='&#9646;&#9646; Pause';
+  document.getElementById('playBtn').classList.add('playing');
+  const song=SONGS[harp.song], beatDur=60/harp.bpm;
+  let time=0;
+  song.sequence.forEach(([note,dur],i)=>{
+    const gi=song.glasses.indexOf(note);
+    const t=setTimeout(()=>{
+      if(!harp.playing)return;
+      playHarpNote(gi);
+      if(i===song.sequence.length-1){
+        setTimeout(()=>{
+          harp.playing=false;
+          document.getElementById('playBtn').innerHTML='&#9654; Play';
+          document.getElementById('playBtn').classList.remove('playing');
+          document.getElementById('musicInfo').textContent='Song finished!';
+        },1500);
+      }
+    },time*1000);
+    harp.timeouts.push(t);
+    time+=dur*beatDur;
+  });
+}
+
+function stopSong() {
+  harp.playing=false;
+  harp.timeouts.forEach(t=>clearTimeout(t));
+  harp.timeouts=[];
+  harp.activeGlass=-1;
+  document.getElementById('playBtn').innerHTML='&#9654; Play';
+  document.getElementById('playBtn').classList.remove('playing');
+}
+
+function renderHarp() {
+  const W=harpC.width, H=harpC.height;
+  harpCtx.clearRect(0,0,W,H);
+  const gTop=38,gBot=178,gTopH=24,gBotH=19;
+
+  // Floating notes
+  for(let i=harp.floats.length-1;i>=0;i--){
+    const f=harp.floats[i]; f.y+=f.vy; f.alpha-=0.008;
+    if(f.alpha<=0){harp.floats.splice(i,1);continue;}
+    harpCtx.fillStyle=`rgba(232,115,74,${f.alpha})`;
+    harpCtx.font='bold 20px system-ui';harpCtx.textAlign='center';
+    harpCtx.fillText(f.sym,f.x,f.y);
+  }
+
+  harp.glasses.forEach((g,i)=>{
+    g.vibAmp*=0.985;if(g.vibAmp<0.05)g.vibAmp=0;
+    const vOff=Math.sin(g.vibPhase)*g.vibAmp;
+    g.vibPhase+=0.03+g.freq*0.00003;
+    const cx=g.cx+vOff;
+    const active=i===harp.activeGlass&&harp.activeAlpha>0.1;
+
+    // Glow
+    if(active){
+      harpCtx.beginPath();
+      harpCtx.ellipse(cx,(gTop+gBot)/2,gTopH+16,(gBot-gTop)/2+16,0,0,Math.PI*2);
+      harpCtx.fillStyle=`rgba(232,115,74,${harp.activeAlpha*0.1})`;
+      harpCtx.fill();
+    }
+
+    // Water
+    if(g.wl>0.5){
+      const iT=gTop+3,iB=gBot-3,iTH=gTopH-2,iBH=gBotH-2;
+      const wY=iB-(iB-iT)*(g.wl/100);
+      harpCtx.save();
+      harpCtx.beginPath();
+      harpCtx.moveTo(cx-iTH,iT);harpCtx.lineTo(cx-iBH,iB);
+      harpCtx.quadraticCurveTo(cx,iB+6,cx+iBH,iB);
+      harpCtx.lineTo(cx+iTH,iT);harpCtx.closePath();harpCtx.clip();
+
+      const sH=iTH+(iBH-iTH)*((wY-iT)/(iB-iT));
+      harpCtx.beginPath();
+      for(let px=-sH;px<=sH;px+=2){
+        const w=Math.sin(px*.1+state.time*.003)*(0.7+g.vibAmp*.3);
+        px===-sH?harpCtx.moveTo(cx+px,wY+w):harpCtx.lineTo(cx+px,wY+w);
+      }
+      harpCtx.lineTo(cx+sH+10,iB+10);harpCtx.lineTo(cx-sH-10,iB+10);harpCtx.closePath();
+      const wg=harpCtx.createLinearGradient(0,wY,0,iB);
+      wg.addColorStop(0,active?'rgba(125,211,252,0.7)':'rgba(125,211,252,0.5)');
+      wg.addColorStop(1,active?'rgba(14,165,233,0.85)':'rgba(14,165,233,0.65)');
+      harpCtx.fillStyle=wg;harpCtx.fill();
+      harpCtx.restore();
+    }
+
+    // Glass outline
+    harpCtx.beginPath();
+    harpCtx.moveTo(cx-gTopH,gTop);harpCtx.lineTo(cx-gBotH,gBot);
+    harpCtx.quadraticCurveTo(cx,gBot+8,cx+gBotH,gBot);
+    harpCtx.lineTo(cx+gTopH,gTop);harpCtx.closePath();
+    harpCtx.strokeStyle=active?'rgba(232,115,74,0.55)':'rgba(140,120,100,0.3)';
+    harpCtx.lineWidth=active?2.5:1.5;harpCtx.stroke();
+
+    // Rim
+    harpCtx.beginPath();harpCtx.ellipse(cx,gTop,gTopH,2.5,0,0,Math.PI*2);
+    harpCtx.strokeStyle='rgba(160,140,120,0.2)';harpCtx.lineWidth=1;harpCtx.stroke();
+
+    // Labels
+    harpCtx.fillStyle=active?'#c2410c':'#7a6459';
+    harpCtx.font=`${active?'bold ':''}12px system-ui`;harpCtx.textAlign='center';
+    harpCtx.fillText(g.note,cx,gBot+24);
+    harpCtx.fillStyle='#a89488';harpCtx.font='10px system-ui';
+    harpCtx.fillText(g.freq+' Hz',cx,gBot+38);
+    harpCtx.fillText(Math.round(g.wl)+'% water',cx,gBot+51);
+  });
+
+  if(harp.activeAlpha>0)harp.activeAlpha*=0.97;
+}
+
+// Music event handlers
+document.getElementById('songSelect').addEventListener('change',function(){
+  harp.song=this.value; stopSong(); setupHarpGlasses();
+  document.getElementById('musicInfo').textContent='Select a song and press Play';
+});
+document.getElementById('playBtn').addEventListener('click',function(){
+  harp.playing?stopSong():startSong();
+});
+document.getElementById('stopBtn').addEventListener('click',function(){
+  stopSong();
+  document.getElementById('musicInfo').textContent='Select a song and press Play';
+});
+document.getElementById('tempoSlider').addEventListener('input',function(){
+  harp.bpm=+this.value;
+  document.getElementById('tempoLabel').textContent=this.value+' BPM';
+});
+harpC.addEventListener('click',function(e){
+  const rect=harpC.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(harpC.width/rect.width);
+  const my=(e.clientY-rect.top)*(harpC.height/rect.height);
+  for(let i=0;i<harp.glasses.length;i++){
+    if(Math.abs(mx-harp.glasses[i].cx)<30&&my>30&&my<200){playHarpNote(i);break;}
+  }
+});
+
 buildTable();
 buildPresets();
+setupHarpGlasses();
 highlightTableRow();
 requestAnimationFrame(animate);
 </script>
