@@ -120,6 +120,27 @@ footer{text-align:center;padding:2rem 1rem;color:var(--text3);font-size:0.8rem}
 .harp-wrap canvas{border-radius:8px;cursor:pointer}
 .music-info{text-align:center;margin-top:0.75rem;font-size:0.88rem;color:var(--text2);min-height:1.4em}
 .music-hint{text-align:center;font-size:0.76rem;color:var(--text3);margin-top:0.25rem}
+
+.mic-section{max-width:1100px;margin:2.5rem auto 0;padding:0 1rem}
+.mic-header{text-align:center;margin-bottom:1.2rem}
+.mic-header h2{font-size:1.4rem;color:#c2410c;font-weight:700;margin-bottom:0.2rem}
+.mic-header p{color:var(--text2);font-size:0.95rem}
+.mic-card{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:1.5rem;box-shadow:var(--card-shadow)}
+.mic-controls{display:flex;align-items:center;gap:0.8rem;justify-content:center;margin-bottom:1rem;flex-wrap:wrap}
+.btn-mic{background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#fff;box-shadow:0 2px 8px rgba(124,58,237,0.2)}
+.btn-mic:hover{transform:scale(1.04);box-shadow:0 4px 14px rgba(124,58,237,0.3)}
+.btn-mic.active{background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 2px 8px rgba(239,68,68,0.2)}
+.mic-canvas-wrap{text-align:center}
+.mic-canvas-wrap canvas{border-radius:8px;width:100%}
+.mic-readout{display:flex;align-items:baseline;justify-content:center;gap:0.6rem;margin-top:1rem}
+.mic-freq{font-size:3rem;font-weight:800;color:var(--accent2);font-variant-numeric:tabular-nums;transition:color 0.3s}
+.mic-freq.detected{color:var(--accent)}
+.mic-freq-unit{font-size:1.1rem;color:var(--text3);font-weight:500}
+.mic-detail{text-align:center;font-size:0.9rem;color:var(--text2);margin-top:0.3rem;min-height:1.3em}
+.mic-match{text-align:center;margin-top:0.5rem;padding:0.5rem 1rem;background:rgba(232,115,74,0.06);border-radius:10px;font-size:0.88rem;color:var(--text2);display:inline-block}
+.mic-match strong{color:var(--accent)}
+.mic-match-wrap{text-align:center}
+.mic-status{font-size:0.82rem;color:var(--text3);margin-left:0.5rem}
 </style>
 </head>
 <body>
@@ -205,6 +226,30 @@ footer{text-align:center;padding:2rem 1rem;color:var(--text3);font-size:0.8rem}
     </thead>
     <tbody id="dataBody"></tbody>
   </table>
+</section>
+
+<section class="mic-section">
+  <div class="mic-header">
+    <h2>Live Frequency Analyzer</h2>
+    <p>Use your microphone to measure a real glass &mdash; compare it to the simulation.</p>
+  </div>
+  <div class="mic-card">
+    <div class="mic-controls">
+      <button class="btn btn-mic" id="micBtn">Start Microphone</button>
+      <span class="mic-status" id="micStatus"></span>
+    </div>
+    <div class="mic-canvas-wrap">
+      <canvas id="micSpecCanvas" width="800" height="180"></canvas>
+    </div>
+    <div class="mic-readout">
+      <span class="mic-freq" id="micFreq">—</span>
+      <span class="mic-freq-unit">Hz</span>
+    </div>
+    <div class="mic-detail" id="micDetail">Tap a real glass near your microphone</div>
+    <div class="mic-match-wrap">
+      <div class="mic-match" id="micMatch" style="display:none"></div>
+    </div>
+  </div>
 </section>
 
 <section class="music-section">
@@ -866,11 +911,177 @@ function animate(ts) {
   renderGraph();
   renderSpectrum();
   renderWaveform();
+  renderMicSpectrum();
   renderHarp();
   highlightTableRow();
   updatePresets();
 
   requestAnimationFrame(animate);
+}
+
+// ── Live Mic Analyzer ──
+const micSpecC = document.getElementById('micSpecCanvas');
+const micSpecCtx = micSpecC.getContext('2d');
+let micStream = null, micSource = null, micAnalyser = null, micFreqData = null;
+let micActive = false, detectedFreq = 0, freqSmooth = 0;
+
+document.getElementById('micBtn').addEventListener('click', async function() {
+  if (micActive) { stopMic(); return; }
+  try {
+    initAudio();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micSource = audioCtx.createMediaStreamSource(micStream);
+    micAnalyser = audioCtx.createAnalyser();
+    micAnalyser.fftSize = 8192;
+    micAnalyser.smoothingTimeConstant = 0.82;
+    micFreqData = new Float32Array(micAnalyser.frequencyBinCount);
+    micSource.connect(micAnalyser);
+    micActive = true;
+    this.textContent = 'Stop Microphone';
+    this.classList.add('active');
+    document.getElementById('micStatus').textContent = 'Listening...';
+  } catch(e) {
+    document.getElementById('micStatus').textContent = 'Mic access denied';
+  }
+});
+
+function stopMic() {
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  micStream = null; micSource = null; micAnalyser = null; micActive = false;
+  document.getElementById('micBtn').textContent = 'Start Microphone';
+  document.getElementById('micBtn').classList.remove('active');
+  document.getElementById('micStatus').textContent = '';
+  document.getElementById('micFreq').textContent = '—';
+  document.getElementById('micFreq').className = 'mic-freq';
+  document.getElementById('micDetail').textContent = 'Tap a real glass near your microphone';
+  document.getElementById('micMatch').style.display = 'none';
+}
+
+function detectPitch() {
+  if (!micAnalyser || !micFreqData) return 0;
+  micAnalyser.getFloatFrequencyData(micFreqData);
+  const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
+  const minBin = Math.ceil(200 / binHz);
+  const maxBin = Math.min(Math.ceil(4000 / binHz), micFreqData.length);
+  let maxVal = -Infinity, maxIdx = minBin;
+  for (let i = minBin; i < maxBin; i++) {
+    if (micFreqData[i] > maxVal) { maxVal = micFreqData[i]; maxIdx = i; }
+  }
+  if (maxVal < -50) return 0;
+  let p = 0;
+  if (maxIdx > 0 && maxIdx < micFreqData.length - 1) {
+    const a = micFreqData[maxIdx-1], b = micFreqData[maxIdx], c = micFreqData[maxIdx+1];
+    p = 0.5 * (a - c) / (a - 2*b + c);
+  }
+  return (maxIdx + p) * binHz;
+}
+
+function findClosestWaterLevel(freq) {
+  if (freq < 400 || freq > 1500) return null;
+  let lo = 0, hi = 100;
+  for (let i = 0; i < 50; i++) {
+    const m = (lo+hi)/2;
+    getFrequency(m) > freq ? lo = m : hi = m;
+  }
+  return (lo+hi)/2;
+}
+
+function renderMicSpectrum() {
+  const W = micSpecC.width, H = micSpecC.height;
+  micSpecCtx.clearRect(0, 0, W, H);
+  micSpecCtx.fillStyle = '#fdfaf6';
+  micSpecCtx.fillRect(0, 0, W, H);
+
+  const padL = 40, padB = 24, padT = 10;
+  const gw = W - padL - 15, gh = H - padT - padB;
+  const maxHz = 3000;
+
+  // Grid
+  micSpecCtx.strokeStyle = 'rgba(180,160,140,0.12)'; micSpecCtx.lineWidth = 1;
+  for (let f = 0; f <= maxHz; f += 500) {
+    const x = padL + (f/maxHz)*gw;
+    micSpecCtx.beginPath(); micSpecCtx.moveTo(x, padT); micSpecCtx.lineTo(x, padT+gh); micSpecCtx.stroke();
+  }
+  micSpecCtx.strokeStyle = 'rgba(140,120,100,0.25)'; micSpecCtx.lineWidth = 1.5;
+  micSpecCtx.beginPath(); micSpecCtx.moveTo(padL, padT+gh); micSpecCtx.lineTo(padL+gw, padT+gh); micSpecCtx.stroke();
+
+  micSpecCtx.fillStyle = '#a89488'; micSpecCtx.font = '10px system-ui'; micSpecCtx.textAlign = 'center';
+  for (let f = 0; f <= maxHz; f += 500) micSpecCtx.fillText(f+' Hz', padL+(f/maxHz)*gw, H-4);
+
+  if (!micActive || !micAnalyser) {
+    micSpecCtx.fillStyle = '#a89488'; micSpecCtx.font = '13px system-ui'; micSpecCtx.textAlign = 'center';
+    micSpecCtx.fillText('Start your microphone to see live spectrum', W/2, padT+gh/2);
+    return;
+  }
+
+  const byteData = new Uint8Array(micAnalyser.frequencyBinCount);
+  micAnalyser.getByteFrequencyData(byteData);
+  const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
+  const maxBin = Math.min(Math.ceil(maxHz/binHz), byteData.length);
+
+  // Spectrum fill
+  micSpecCtx.beginPath();
+  micSpecCtx.moveTo(padL, padT+gh);
+  for (let i = 0; i < maxBin; i++) {
+    const x = padL + (i*binHz/maxHz)*gw;
+    const amp = byteData[i]/255;
+    micSpecCtx.lineTo(x, padT+gh-amp*gh*0.92);
+  }
+  micSpecCtx.lineTo(padL+gw, padT+gh);
+  micSpecCtx.closePath();
+  const sg = micSpecCtx.createLinearGradient(0, padT, 0, padT+gh);
+  sg.addColorStop(0, 'rgba(124,58,237,0.55)');
+  sg.addColorStop(0.5, 'rgba(124,58,237,0.2)');
+  sg.addColorStop(1, 'rgba(124,58,237,0.02)');
+  micSpecCtx.fillStyle = sg; micSpecCtx.fill();
+
+  // Line
+  micSpecCtx.beginPath();
+  for (let i = 0; i < maxBin; i++) {
+    const x = padL + (i*binHz/maxHz)*gw;
+    const amp = byteData[i]/255;
+    i===0 ? micSpecCtx.moveTo(x, padT+gh-amp*gh*0.92) : micSpecCtx.lineTo(x, padT+gh-amp*gh*0.92);
+  }
+  micSpecCtx.strokeStyle = '#7c3aed'; micSpecCtx.lineWidth = 1.5; micSpecCtx.stroke();
+
+  // Pitch detection
+  detectedFreq = detectPitch();
+  if (detectedFreq > 200) {
+    freqSmooth += (detectedFreq - freqSmooth) * 0.15;
+    const df = Math.round(freqSmooth);
+    document.getElementById('micFreq').textContent = df;
+    document.getElementById('micFreq').className = 'mic-freq detected';
+    document.getElementById('micDetail').textContent = '♫ ' + getNoteName(df);
+
+    // Peak marker
+    const px = padL + (freqSmooth/maxHz)*gw;
+    const pBin = Math.round(freqSmooth/binHz);
+    const py = pBin < byteData.length ? padT+gh-(byteData[pBin]/255)*gh*0.92 : padT+gh;
+    micSpecCtx.beginPath(); micSpecCtx.arc(px, py, 5, 0, Math.PI*2);
+    micSpecCtx.fillStyle = '#e8734a'; micSpecCtx.fill();
+    micSpecCtx.strokeStyle = '#fff'; micSpecCtx.lineWidth = 2; micSpecCtx.stroke();
+    micSpecCtx.fillStyle = '#c2410c'; micSpecCtx.font = 'bold 11px system-ui'; micSpecCtx.textAlign = 'left';
+    micSpecCtx.fillText(df+' Hz', px+10, py-4);
+
+    // Water level match
+    const wl = findClosestWaterLevel(df);
+    const matchEl = document.getElementById('micMatch');
+    if (wl !== null) {
+      const simFreq = Math.round(getFrequency(wl));
+      matchEl.innerHTML = 'Closest match: <strong>~'+Math.round(wl)+'% water level</strong> (simulation predicts '+simFreq+' Hz)';
+      matchEl.style.display = 'inline-block';
+    } else {
+      matchEl.style.display = 'none';
+    }
+  } else {
+    freqSmooth *= 0.9;
+    if (freqSmooth < 50) {
+      document.getElementById('micFreq').textContent = '—';
+      document.getElementById('micFreq').className = 'mic-freq';
+      document.getElementById('micDetail').textContent = 'Tap a real glass near your microphone';
+      document.getElementById('micMatch').style.display = 'none';
+    }
+  }
 }
 
 // ── Music Mode ──
